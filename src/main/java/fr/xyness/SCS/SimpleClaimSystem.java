@@ -125,6 +125,12 @@ public class SimpleClaimSystem extends JavaPlugin {
   /** Data source for database connections */
   private HikariDataSource dataSource;
 
+  /** 지금 연결 묶음을 만들 때 쓴 DB 설정 (같으면 다시 읽어도 묶음을 닫지 않는다, 12-24) */
+  private volatile String dataSourceKey;
+
+  /** 설정만 다시 읽기(reloadOnlyConfig)를 한 번에 하나씩 돌리는 잠금 (12-24) */
+  private final Object configReloadLock = new Object();
+
   /** Whether the server is using Folia */
   private boolean isFolia = false;
 
@@ -399,7 +405,17 @@ public class SimpleClaimSystem extends JavaPlugin {
       // Configurable table names (fallback to the historical defaults if absent)
       ClaimMain.TABLE_CLAIMS = getConfig().getString("database-settings.table-claims", "scs_claims_1");
       ClaimMain.TABLE_PLAYERS = getConfig().getString("database-settings.table-players", "scs_players");
-      if (configC.equalsIgnoreCase("true")) {
+      // 재부팅 뒤 마을 쪽이 설정만 다시 읽게 할 때 DB 연결 묶음을 닫고 새로 만들면, 그 순간 돌던 점유지 읽기 · 저장이 실패한다 (12-24)
+      //  → DB 설정이 그대로면 쓰던 연결 묶음을 그대로 쓴다. 바뀌었을 때만 옛 묶음을 닫고 새로 만든다.
+      final String dbKey = buildDataSourceKey(configC);
+      final boolean keepDataSource = canReuseDataSource(dbKey);
+      if (keepDataSource) {
+        info("Database connection kept (settings unchanged).");
+      } else {
+        closeDataSourceQuietly();
+      }
+
+      if (!keepDataSource && configC.equalsIgnoreCase("true")) {
         // Create data source
         HikariConfig configH = new HikariConfig();
         configH.setJdbcUrl("jdbc:mysql://" + getConfig().getString("database-settings.hostname") + ":" +
@@ -434,6 +450,7 @@ public class SimpleClaimSystem extends JavaPlugin {
           }
 
           if (!configC.equals("false")) {
+            dataSourceKey = dbKey;
             DatabaseMetaData metaData = connection.getMetaData();
             try (ResultSet resultSet = metaData.getTables(null, null, "scs_claims", new String[]{"TABLE"})) {
               if (resultSet.next()) {
@@ -453,7 +470,7 @@ public class SimpleClaimSystem extends JavaPlugin {
         }
       }
 
-      if (configC.equals("false")) {
+      if (!keepDataSource && configC.equals("false")) {
         HikariConfig configH = new HikariConfig();
         configH.setJdbcUrl("jdbc:sqlite:plugins/SimpleClaimSystem/storage.db");
         configH.addDataSourceProperty("cachePrepStmts", "true");
@@ -469,6 +486,7 @@ public class SimpleClaimSystem extends JavaPlugin {
 
         try (Connection connection = dataSource.getConnection()) {
           createOrUpdateTables(connection, false);
+          dataSourceKey = buildDataSourceKey("false");
         } catch (SQLException e) {
           info(ChatColor.RED + "Error creating tables, disabling plugin");
           e.printStackTrace();
@@ -963,7 +981,8 @@ public class SimpleClaimSystem extends JavaPlugin {
 
     boolean[] status = {true};
 
-    executeAsync(() -> {
+    // 설정만 다시 읽기는 한 번에 하나씩 — 마을 월드 여러 개가 한꺼번에 부르면 서로 설정 · 연결을 엎었다 (12-24)
+    executeAsync(() -> { synchronized (configReloadLock) {
 
       sender.sendMessage(getLanguage().getMessage("config-reload-attempt"));
       info("==========================================================================");
@@ -1057,12 +1076,17 @@ public class SimpleClaimSystem extends JavaPlugin {
       ClaimMain.TABLE_CLAIMS = getConfig().getString("database-settings.table-claims", "scs_claims_1");
       ClaimMain.TABLE_PLAYERS = getConfig().getString("database-settings.table-players", "scs_players");
 
-      if (dataSource != null) {
-        try { dataSource.close(); } catch (Exception ignore) {}
-        dataSource = null;
+      // 재부팅 뒤 마을 쪽이 설정만 다시 읽게 할 때 DB 연결 묶음을 닫고 새로 만들면, 그 순간 돌던 점유지 읽기 · 저장이 실패한다 (12-24)
+      //  → DB 설정이 그대로면 쓰던 연결 묶음을 그대로 쓴다. 바뀌었을 때만 옛 묶음을 닫고 새로 만든다.
+      final String dbKey = buildDataSourceKey(configC);
+      final boolean keepDataSource = canReuseDataSource(dbKey);
+      if (keepDataSource) {
+        info("Database connection kept (settings unchanged).");
+      } else {
+        closeDataSourceQuietly();
       }
 
-      if (configC.equalsIgnoreCase("true")) {
+      if (!keepDataSource && configC.equalsIgnoreCase("true")) {
         HikariConfig configH = new HikariConfig();
         configH.setJdbcUrl("jdbc:mysql://" +
                 getConfig().getString("database-settings.hostname") + ":" +
@@ -1097,6 +1121,7 @@ public class SimpleClaimSystem extends JavaPlugin {
           }
 
           if (!configC.equals("false")) {
+            dataSourceKey = dbKey;
             DatabaseMetaData metaData = connection.getMetaData();
             try (ResultSet resultSet = metaData.getTables(null, null, "scs_claims", new String[]{"TABLE"})) {
               if (resultSet.next()) {
@@ -1116,7 +1141,7 @@ public class SimpleClaimSystem extends JavaPlugin {
         }
       }
 
-      if (configC.equals("false")) {
+      if (!keepDataSource && configC.equals("false")) {
         HikariConfig configH = new HikariConfig();
         configH.setJdbcUrl("jdbc:sqlite:plugins/SimpleClaimSystem/storage.db");
         configH.addDataSourceProperty("cachePrepStmts", "true");
@@ -1132,6 +1157,7 @@ public class SimpleClaimSystem extends JavaPlugin {
 
         try (Connection connection = dataSource.getConnection()) {
           createOrUpdateTables(connection, false);
+          dataSourceKey = buildDataSourceKey("false");
         } catch (SQLException e) {
           info(ChatColor.RED + "Error creating tables.");
           e.printStackTrace();
@@ -1525,7 +1551,7 @@ public class SimpleClaimSystem extends JavaPlugin {
       } else {
         sender.sendMessage(getLanguage().getMessage("config-reload-not-complete"));
       }
-    });
+    }});
 
     return status[0];
   }
@@ -1536,6 +1562,45 @@ public class SimpleClaimSystem extends JavaPlugin {
    * @return The data source
    */
   public HikariDataSource getDataSource() { return dataSource; }
+
+  /**
+   * DB 설정을 한 줄로 묶은 값. 설정만 다시 읽을 때 연결 묶음을 새로 만들어야 하는지 가릴 때 쓴다.
+   *
+   * @param databaseMode config 의 database 값 ("true" = MySQL, 그 밖 = 서버 안 파일 DB)
+   * @return 설정이 같으면 같은 값
+   */
+  private String buildDataSourceKey(String databaseMode) {
+    if (!"true".equalsIgnoreCase(databaseMode)) {
+      return "sqlite|" + ClaimMain.TABLE_CLAIMS + "|" + ClaimMain.TABLE_PLAYERS;
+    }
+    return "mysql|" + getConfig().getString("database-settings.hostname")
+            + "|" + getConfig().getString("database-settings.port")
+            + "|" + getConfig().getString("database-settings.database_name")
+            + "|" + getConfig().getString("database-settings.username")
+            + "|" + getConfig().getString("database-settings.password")
+            + "|" + ClaimMain.TABLE_CLAIMS + "|" + ClaimMain.TABLE_PLAYERS;
+  }
+
+  /**
+   * 지금 연결 묶음을 그대로 써도 되는지. 열려 있고 같은 설정으로 만든 것이면 그대로 쓴다.
+   *
+   * @param key buildDataSourceKey 로 만든 값
+   * @return 그대로 써도 되면 true
+   */
+  private boolean canReuseDataSource(String key) {
+    HikariDataSource current = dataSource;
+    return current != null && !current.isClosed() && key != null && key.equals(dataSourceKey);
+  }
+
+  /** 지금 연결 묶음을 닫는다 (설정이 바뀌었을 때만 부른다). */
+  private void closeDataSourceQuietly() {
+    HikariDataSource current = dataSource;
+    dataSource = null;
+    dataSourceKey = null;
+    if (current != null) {
+      try { current.close(); } catch (Exception ignore) {}
+    }
+  }
 
   /**
    * Send a log

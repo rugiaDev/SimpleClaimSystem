@@ -5825,6 +5825,10 @@ public class ClaimMain {
                                 result.complete(ex == null);
                             });
 
+                } catch (final RuntimeException ex) {
+                    // 연결 묶음이 비어 있던 순간 등 — 결과를 꼭 알려야 기다리는 쪽(마을 구조물 복원)이 멈추지 않는다 (12-24)
+                    ex.printStackTrace();
+                    result.complete(false);
                 } finally {
                     worldReloadLocks.remove(worldName, lock);
                 }
