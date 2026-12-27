@@ -667,6 +667,9 @@ public class SimpleClaimSystem extends JavaPlugin {
       // MythicDungeons 던전(인스턴스) 월드에서는 점유 기능을 통째로 끈다 (11-11)
       claimSettingsInstance.setMythicDungeonsDisable(getConfig().getBoolean("mythicdungeons-disable", true));
 
+      // 땅에서 몬스터 스폰을 꺼도 나타나는 MythicMobs 몹 - 보물상자 미믹 (12-27)
+      claimSettingsInstance.setMonsterSpawnExemptMythicMobs(getConfig().getStringList("monster-spawn-exempt-mythicmobs"));
+
       // Check the keep chunks loaded
       claimSettingsInstance.addSetting("keep-chunks-loaded", getConfig().getString("keep-chunks-loaded"));
 
@@ -1291,6 +1294,9 @@ public class SimpleClaimSystem extends JavaPlugin {
 
       // MythicDungeons 던전(인스턴스) 월드에서는 점유 기능을 통째로 끈다 (11-11)
       claimSettingsInstance.setMythicDungeonsDisable(getConfig().getBoolean("mythicdungeons-disable", true));
+
+      // 땅에서 몬스터 스폰을 꺼도 나타나는 MythicMobs 몹 - 보물상자 미믹 (12-27)
+      claimSettingsInstance.setMonsterSpawnExemptMythicMobs(getConfig().getStringList("monster-spawn-exempt-mythicmobs"));
 
       // Check the keep chunks loaded
       claimSettingsInstance.addSetting("keep-chunks-loaded", getConfig().getString("keep-chunks-loaded"));

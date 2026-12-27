@@ -70,6 +70,12 @@ claims-worlds-mode:
 # Disable claims completely inside MythicDungeons dungeon instance worlds (nothing is protected or blocked there)
 mythicdungeons-disable: true
 
+# MythicMobs mob ids that still spawn when monster spawning is turned off in a claim (other plugins can still block them)
+monster-spawn-exempt-mythicmobs:
+  - gt_common_mimic
+  - gt_rare_mimic
+  - gt_legendary_mimic
+
 # Where the protection messages are displayed
 # Allowed type : ACTION_BAR (default), BOSSBAR, SUBTITLE, TITLE and CHAT
 protection-message: ACTION_BAR

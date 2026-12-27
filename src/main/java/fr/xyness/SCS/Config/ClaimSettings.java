@@ -88,6 +88,9 @@ public class ClaimSettings {
 
     /** MythicDungeons 던전 월드에서 점유 기능을 끌지 (config.yml mythicdungeons-disable, 기본 true). */
     private boolean mythicDungeonsDisable = true;
+
+    /** 땅에서 몬스터 스폰을 꺼도 나타나는 MythicMobs 몹 id (config.yml monster-spawn-exempt-mythicmobs). */
+    private Set<String> monsterSpawnExemptMythicMobs = Set.of();
     
     /** Map of worlds aliases. */
     private Map<String,String> worldsAliases = new HashMap<>();
@@ -312,6 +315,25 @@ public class ClaimSettings {
      */
     public void setMythicDungeonsDisable(boolean disable) {
         mythicDungeonsDisable = disable;
+    }
+
+    /**
+     * 땅에서 몬스터 스폰을 꺼도 나타날 MythicMobs 몹을 정한다 (config.yml monster-spawn-exempt-mythicmobs).
+     *
+     * @param mobIds MythicMobs 몹 id 목록 (대소문자까지 같아야 한다)
+     */
+    public void setMonsterSpawnExemptMythicMobs(List<String> mobIds) {
+        monsterSpawnExemptMythicMobs = Set.copyOf(mobIds);
+    }
+
+    /**
+     * 땅의 몬스터 스폰 설정과 상관없이 나타나는 MythicMobs 몹인지.
+     *
+     * @param mobId MythicMobs 몹 id (MythicMobs 몹이 아니면 null)
+     * @return 목록에 있으면 true
+     */
+    public boolean isMonsterSpawnExempt(String mobId) {
+        return mobId != null && monsterSpawnExemptMythicMobs.contains(mobId);
     }
     
     /**

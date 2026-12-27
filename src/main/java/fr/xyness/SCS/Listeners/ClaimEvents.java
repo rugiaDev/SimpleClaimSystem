@@ -11,6 +11,7 @@ import org.bukkit.Bukkit;
 import org.bukkit.Chunk;
 import org.bukkit.Location;
 import org.bukkit.Material;
+import org.bukkit.NamespacedKey;
 import org.bukkit.WeatherType;
 import org.bukkit.block.Block;
 import org.bukkit.block.BlockFace;
@@ -71,6 +72,7 @@ import org.bukkit.event.player.PlayerPortalEvent;
 import org.bukkit.event.vehicle.VehicleDamageEvent;
 import org.bukkit.event.vehicle.VehicleEnterEvent;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.potion.PotionEffect;
 import org.bukkit.potion.PotionEffectType;
 import org.bukkit.projectiles.ProjectileSource;
@@ -86,6 +88,9 @@ import fr.xyness.SCS.Types.WorldMode;
  * Event listener for claim-related events.
  */
 public class ClaimEvents implements Listener {
+
+    /** Key under which MythicMobs stores the mob id on its entities. */
+    private static final NamespacedKey MYTHIC_MOB_TYPE = new NamespacedKey("mythicmobs", "type");
 	
 	
     // ***************
@@ -336,17 +341,28 @@ public class ClaimEvents implements Listener {
 			Claim claim = instance.getMain().getClaim(chunk);
 			Entity entity = event.getEntity();
 			if(entity instanceof Monster || entity instanceof Phantom) {
-				if(!claim.getPermission("Monsters", "Natural")) {
+				if(!claim.getPermission("Monsters", "Natural") && !isMonsterSpawnExempt(entity)) {
 					event.setCancelled(true);
 					return;
 				}
 			}
 		} else if (mode == WorldMode.SURVIVAL_REQUIRING_CLAIMS && !instance.getSettings().getSettingSRC("Monsters")) {
 			Entity entity = event.getEntity();
-			if(entity instanceof Monster || entity instanceof Phantom) {
+			if((entity instanceof Monster || entity instanceof Phantom) && !isMonsterSpawnExempt(entity)) {
 				event.setCancelled(true);
 			}
         }
+    }
+
+    /**
+     * Checks if the entity is a MythicMobs mob that ignores the "Monsters" claim setting (config: monster-spawn-exempt-mythicmobs).
+     * MythicMobs writes the mob id on the entity before the spawn event, so it can be read here.
+     * @param entity the spawning entity.
+     * @return true if this plugin must not block its spawn.
+     */
+    private boolean isMonsterSpawnExempt(Entity entity) {
+        String mobId = entity.getPersistentDataContainer().get(MYTHIC_MOB_TYPE, PersistentDataType.STRING);
+        return instance.getSettings().isMonsterSpawnExempt(mobId);
     }
     
     /**
